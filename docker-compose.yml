@@ -1,0 +1,50 @@
+# docker compose up --build
+#
+#   init-keys  one-shot: creates one API key per team on first run (only hashes are stored)
+#   api        REST API       -> http://localhost:8000  (POST /ask)
+#   mcp        MCP over HTTP  -> http://localhost:8765/mcp
+#
+# The raw keys are printed once by init-keys:  docker compose logs init-keys
+x-app: &app
+  build: .
+  image: secure-knowledge-assistant:1.0
+  restart: unless-stopped
+  depends_on:
+    init-keys:
+      condition: service_completed_successfully
+  volumes:
+    - ksa_state:/state:ro
+    - ksa_logs:/app/logs
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  init-keys:
+    build: .
+    image: secure-knowledge-assistant:1.0
+    command: ["python", "scripts/gen_keys.py", "--if-missing"]
+    user: "0:0"
+    restart: "no"
+    volumes:
+      - ksa_state:/state
+
+  api:
+    <<: *app
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  mcp:
+    <<: *app
+    command: ["python", "-m", "ska.mcp_server", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8765"]
+    ports:
+      - "8765:8765"
+
+volumes:
+  ksa_state:
+  ksa_logs:

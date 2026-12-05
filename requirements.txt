@@ -1,0 +1,9 @@
+fastapi==0.165.1
+uvicorn==0.55.0
+langgraph==1.2.25
+mcp==1.30.0
+fastembed==0.9.1
+numpy==2.5.5
+pydantic==2.14.4
+PyYAML==6.0.4
+httpx==0.29.0
