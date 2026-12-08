@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# Assignment-provided markdown corpus (override with CORPUS_DIR).
+DEFAULT_CORPUS_DIR = PROJECT_ROOT / "ingested_files" / "sample_docs"
 
 # Documents tagged "general" are visible to everyone. Every other tag is a team,
 # and a principal sees "general" plus its own team and nothing else.
@@ -36,15 +38,20 @@ class Settings:
     embedding_backend: str  # "fastembed" | "hash"
     rerank_backend: str  # "cross_encoder" | "lexical"
     relevance_threshold: float | None  # None -> default for the active reranker
-    llm_provider: str  # "none" | "anthropic"
+    llm_provider: str  # "none" | "anthropic" | "gemini"
     llm_model: str
     max_question_chars: int = 1000
 
     @classmethod
     def from_env(cls) -> "Settings":
         threshold = os.environ.get("RELEVANCE_THRESHOLD")
+        provider = _env("LLM_PROVIDER", "none")
+        if provider == "gemini":
+            default_model = "gemini-3.5-flash"
+        else:
+            default_model = "claude-sonnet-4-5"
         return cls(
-            corpus_dir=Path(_env("CORPUS_DIR", str(PROJECT_ROOT / "corpus"))),
+            corpus_dir=Path(_env("CORPUS_DIR", str(DEFAULT_CORPUS_DIR))),
             data_dir=Path(_env("DATA_DIR", str(PROJECT_ROOT / "data"))),
             audit_log_path=Path(_env("AUDIT_LOG_PATH", str(PROJECT_ROOT / "logs" / "audit.jsonl"))),
             keys_file=Path(
@@ -54,6 +61,6 @@ class Settings:
             embedding_backend=_env("EMBEDDING_BACKEND", "fastembed"),
             rerank_backend=_env("RERANK_BACKEND", "cross_encoder"),
             relevance_threshold=float(threshold) if threshold else None,
-            llm_provider=_env("LLM_PROVIDER", "none"),
-            llm_model=_env("LLM_MODEL", "claude-sonnet-4-5"),
+            llm_provider=provider,
+            llm_model=_env("LLM_MODEL", default_model),
         )

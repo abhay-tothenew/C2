@@ -29,7 +29,9 @@ QUERIES = [
 
 if __name__ == "__main__":
     emb, rr = build_embedder("fastembed"), build_reranker("cross_encoder")
-    index = build_or_load_index(Path("corpus"), Path(tempfile.mkdtemp()), emb)
+    from ska.config import DEFAULT_CORPUS_DIR
+
+    index = build_or_load_index(DEFAULT_CORPUS_DIR, Path(tempfile.mkdtemp()), emb)
     print(len(index), "chunks;", emb.name, rr.name)
     retriever = Retriever(index, emb, rr)
     queries = [(sys.argv[1], sys.argv[2])] if len(sys.argv) == 3 else QUERIES

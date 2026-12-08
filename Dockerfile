@@ -4,7 +4,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     FASTEMBED_CACHE_PATH=/opt/models \
-    CORPUS_DIR=/app/corpus \
+    CORPUS_DIR=/app/ingested_files/sample_docs \
     DATA_DIR=/app/data \
     AUDIT_LOG_PATH=/app/logs/audit.jsonl \
     KSA_STATE_DIR=/state
@@ -16,7 +16,7 @@ RUN pip install -r requirements.txt
 
 COPY ska ./ska
 COPY scripts/gen_keys.py ./scripts/gen_keys.py
-COPY corpus ./corpus
+COPY ingested_files/sample_docs ./ingested_files/sample_docs
 
 # Bake the embedding model, the reranker and the index into the image (needs network once, at build time).
 RUN python -m ska.warmup

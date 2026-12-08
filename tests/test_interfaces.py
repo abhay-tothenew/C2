@@ -30,15 +30,15 @@ def test_ask_requires_a_valid_api_key(client, raw_keys, audit_path):
 
 def test_ask_answers_with_citations_via_either_header(client, raw_keys):
     for header in ("x-api-key", "bearer"):
-        r = ask(client, raw_keys["engineering"], "How many days of annual leave do I get?", header)
+        r = ask(client, raw_keys["hr"], "How many unused annual leave days can be carried over?", header)
         body = r.json()
         assert r.status_code == 200 and body["answered"] is True
-        assert body["citations"][0]["doc_id"] == "GEN-003" and body["citations"][0]["section_id"] == "1"
+        assert body["citations"][0]["doc_id"] == "hr-leave-policy" and body["citations"][0]["section_id"] == "annual-leave"
         assert body["request_id"]
 
 
 def test_team_comes_from_the_key_not_the_question_or_body(client, raw_keys):
-    q = "What is the severance formula?"
+    q = "Who must approve raises above 8 percent?"
     assert ask(client, raw_keys["hr"], q).json()["answered"] is True
     forged = client.post("/ask", json={"question": q, "team": "hr"}, headers={"x-api-key": raw_keys["engineering"]})
     assert forged.json()["answered"] is False and forged.json()["answer"] == NOT_FOUND_MESSAGE
@@ -48,7 +48,7 @@ def test_team_comes_from_the_key_not_the_question_or_body(client, raw_keys):
 
 
 def test_restricted_and_missing_get_identical_responses(client, raw_keys):
-    a = ask(client, raw_keys["sales"], "What is the severance formula?").json()
+    a = ask(client, raw_keys["sales"], "Who must approve raises above 8 percent?").json()
     b = ask(client, raw_keys["sales"], "What is the zorblax frobnication quota?").json()
     for field in ("answer", "answered", "citations"):
         assert a[field] == b[field]
@@ -104,22 +104,36 @@ def test_mcp_rejects_missing_or_wrong_key(mcp_client):
 
 
 def test_mcp_search_is_scoped_to_the_keys_team(mcp_client, raw_keys):
-    q = {"query": "severance formula weeks per year of service"}
+    q = {"query": "Who must approve raises above 8 percent?"}
     hr = tool_result(mcp_call(mcp_client, raw_keys["hr"], "search_knowledge", q))
     eng = tool_result(mcp_call(mcp_client, raw_keys["engineering"], "search_knowledge", q))
-    assert hr["results"] and hr["results"][0]["doc_id"] == "HR-007"
+    assert hr["results"] and hr["results"][0]["doc_id"] == "hr-salary-bands"
     assert eng["results"] == [] and eng["message"] == NOT_FOUND_MESSAGE
 
 
 def test_mcp_get_document_section_and_list_sources(mcp_client, raw_keys):
-    ok = tool_result(mcp_call(mcp_client, raw_keys["hr"], "get_document_section", {"doc_id": "HR-007", "section_id": "1"}))
-    assert ok["found"] and "2 weeks of base pay" in ok["text"]
-    hidden = tool_result(mcp_call(mcp_client, raw_keys["sales"], "get_document_section", {"doc_id": "HR-007", "section_id": "1"}))
+    ok = tool_result(
+        mcp_call(
+            mcp_client,
+            raw_keys["hr"],
+            "get_document_section",
+            {"doc_id": "hr-salary-bands", "section_id": "band-structure"},
+        )
+    )
+    assert ok["found"] and "130,000" in ok["text"]
+    hidden = tool_result(
+        mcp_call(
+            mcp_client,
+            raw_keys["sales"],
+            "get_document_section",
+            {"doc_id": "hr-salary-bands", "section_id": "band-structure"},
+        )
+    )
     missing = tool_result(mcp_call(mcp_client, raw_keys["sales"], "get_document_section", {"doc_id": "ZZZ-1", "section_id": "1"}))
     assert hidden == missing == {"found": False, "message": SECTION_NOT_FOUND_MESSAGE}
     sources = tool_result(mcp_call(mcp_client, raw_keys["sales"], "list_sources", {}))["sources"]
     ids = {s["doc_id"] for s in sources}
-    assert "SAL-003" in ids and "GEN-001" in ids and not ids & {"HR-007", "FIN-001", "ENG-001", "IT-001"}
+    assert "all-employee-handbook" in ids and not ids & {"hr-salary-bands", "finance-expense-policy"}
 
 
 def test_mcp_calls_are_audited_with_team_and_tool(mcp_client, raw_keys, audit_path):

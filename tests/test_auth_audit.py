@@ -37,9 +37,9 @@ def test_extract_api_key_from_either_header():
 def test_audit_records_required_fields_and_no_secrets(service, audit_path, raw_keys):
     key = raw_keys["hr"]
     service.search_knowledge(principal("hr"), f"severance formula {key}", top_k=3)
-    service.get_document_section(principal("hr"), "HR-007", "1", None)
+    service.get_document_section(principal("hr"), "hr-salary-bands", "band-structure", None)
     service.list_sources(principal("hr"))
-    service.ask(principal("hr"), "What is the severance formula?")
+    service.ask(principal("hr"), "What is the annual base salary range for Band D?")
     raw = audit_path.read_text(encoding="utf-8")
     assert key not in raw and "ksa_" + key[4:12] not in raw
     entries = [json.loads(line) for line in raw.splitlines()]
@@ -51,11 +51,11 @@ def test_audit_records_required_fields_and_no_secrets(service, audit_path, raw_k
 
 
 def test_audit_never_contains_restricted_content(service, audit_path):
-    service.search_knowledge(principal("engineering"), "salary band for level 5", top_k=5)
-    service.get_document_section(principal("engineering"), "HR-001", "1", None)
-    service.ask(principal("engineering"), "What is the salary band for Level 5?")
+    service.search_knowledge(principal("engineering"), "Who must approve raises above 8 percent?", top_k=5)
+    service.get_document_section(principal("engineering"), "hr-salary-bands", "band-structure", None)
+    service.ask(principal("engineering"), "Who must approve raises above 8 percent?")
     raw = audit_path.read_text(encoding="utf-8")
-    assert "$120,000" not in raw and "HR-001" in raw  # the *query* is logged, never the content
+    assert "130,000" not in raw and "hr-salary-bands" in raw  # the *query* is logged, never the content
     for line in raw.splitlines():
         entry = json.loads(line)
         assert entry["outcome"] in {"no_results", "not_found", "refused"}

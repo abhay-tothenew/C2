@@ -25,7 +25,7 @@ def settings(tmp_path_factory, raw_keys) -> Settings:
     tmp = tmp_path_factory.mktemp("ska")
     records = [{"key_id": f"{t}-key", "team": t, "hash": hash_key(k)} for t, k in raw_keys.items()]
     return Settings(
-        corpus_dir=ROOT / "corpus",
+        corpus_dir=ROOT / "ingested_files" / "sample_docs",
         data_dir=tmp / "data",
         audit_log_path=tmp / "audit.jsonl",
         keys_file=tmp / "api_keys.json",

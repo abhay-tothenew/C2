@@ -35,32 +35,32 @@ def test_list_sources_only_lists_permitted_documents(service, team):
 
 
 def test_team_can_read_own_documents(service):
-    hr = service.get_document_section(principal("hr"), "HR-001", "1", None)
-    assert hr["found"] and "$120,000" in hr["text"]
-    assert service.get_document_section(principal("engineering"), "HR-001", "1", None)["found"] is False
+    hr = service.get_document_section(principal("hr"), "hr-salary-bands", "band-structure", None)
+    assert hr["found"] and "130,000" in hr["text"]
+    assert service.get_document_section(principal("engineering"), "hr-salary-bands", "band-structure", None)["found"] is False
 
 
 def test_general_documents_visible_to_everyone(service):
     for team in PRINCIPAL_TEAMS:
-        assert service.get_document_section(principal(team), "GEN-003", "1", None)["found"]
+        assert service.get_document_section(principal(team), "all-office-holiday-list", "office-hours", None)["found"]
 
 
 def test_superseded_versions_are_not_searched_but_can_be_fetched_by_version(service):
-    results = service.search_knowledge(principal("general"), "nightly hotel limit", top_k=10)["results"]
-    assert results and all(r["version"] != "1.0" for r in results if r["doc_id"] == "GEN-005")
-    current = service.get_document_section(principal("general"), "GEN-005", "2", None)
-    old = service.get_document_section(principal("general"), "GEN-005", "2", "1.0")
-    assert current["version"] == "2.0" and "$200" in current["text"]
-    assert old["version"] == "1.0" and old["status"] == "superseded" and "$150" in old["text"]
+    results = service.search_knowledge(principal("hr"), "paid annual leave per calendar year", top_k=10)["results"]
+    assert results and all(r["version"] != "1.0" for r in results if r["doc_id"] == "hr-leave-policy")
+    current = service.get_document_section(principal("hr"), "hr-leave-policy", "annual-leave", None)
+    old = service.get_document_section(principal("hr"), "hr-leave-policy", "annual-leave", "1.0")
+    assert current["version"] == "2.0" and "24 days" in current["text"]
+    assert old["version"] == "1.0" and old["status"] == "superseded" and "20 days" in old["text"]
 
 
 def test_doc_id_lookup_is_normalised_but_not_a_bypass(service):
-    assert service.get_document_section(principal("hr"), " hr-001 ", "1", None)["found"]
-    assert not service.get_document_section(principal("sales"), " hr-001 ", "1", None)["found"]
+    assert service.get_document_section(principal("hr"), " HR-SALARY-BANDS ", "band-structure", None)["found"]
+    assert not service.get_document_section(principal("sales"), " hr-salary-bands ", "band-structure", None)["found"]
 
 
 def test_search_with_no_match_returns_generic_message(service):
-    out = service.search_knowledge(principal("engineering"), "salary band for level 5 employees", top_k=5)
+    out = service.search_knowledge(principal("engineering"), "Who must approve raises above 8 percent?", top_k=5)
     assert out["results"] == [] and out["message"] == NOT_FOUND_MESSAGE
 
 

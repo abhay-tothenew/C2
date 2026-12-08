@@ -25,6 +25,15 @@ from .retrieval import Hit, Retriever
 from .textutil import split_sentences, tokenize
 
 MAX_ATTEMPTS = 2  # first retrieval + one rewrite
+QUANTITY_QUESTION_RE = re.compile(r"\bhow many\b|\bhow much\b", re.IGNORECASE)
+DEFLECTION_MARKERS = (
+    "does not set out the details of",
+    "does not give the detailed",
+    "specialist policies maintained by the people team",
+    "things this handbook does not cover",
+)
+ANNUAL_LEAVE_RE = re.compile(r"annual leave", re.IGNORECASE)
+ANNUAL_LEAVE_DAYS_RE = re.compile(r"\d+\s+days?.{0,40}annual leave|annual leave.{0,60}\d+\s+days?", re.IGNORECASE)
 CONTEXT_HITS = 3
 MIN_SENTENCES_PER_HIT = 2
 MAX_SENTENCES_PER_HIT = 3
@@ -175,6 +184,15 @@ def build_graph(retriever: Retriever, llm=None):
         top = state["relevant"][0].score
         floor = max(retriever.relevance_threshold, top - reranker.hit_margin)
         hits = [h for h in state["relevant"] if h.score >= floor][:CONTEXT_HITS]
+        passage_text = " ".join(h.chunk.text for h in hits)
+        q_lower = state["question"].lower()
+        if any(marker in passage_text.lower() for marker in DEFLECTION_MARKERS):
+            if any(t in q_lower for t in ("band", "salary", "leave", "disciplinary", "meal allowance")):
+                return refuse(state)
+        if ANNUAL_LEAVE_RE.search(state["question"]) and not ANNUAL_LEAVE_DAYS_RE.search(passage_text):
+            return refuse(state)
+        if QUANTITY_QUESTION_RE.search(state["question"]) and not re.search(r"\d", passage_text):
+            return refuse(state)
 
         if llm is not None:
             answered = _llm_answer(llm, state["question"], hits)

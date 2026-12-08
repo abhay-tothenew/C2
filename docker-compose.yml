@@ -12,9 +12,16 @@ x-app: &app
   depends_on:
     init-keys:
       condition: service_completed_successfully
+  environment:
+    LLM_PROVIDER: ${LLM_PROVIDER:-none}
+    LLM_MODEL: ${LLM_MODEL:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   volumes:
     - ksa_state:/state:ro
     - ksa_logs:/app/logs
+    # Workspace code, so the Gemini adapter is used without rebuilding the model image.
+    - ./ska:/app/ska:ro
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 

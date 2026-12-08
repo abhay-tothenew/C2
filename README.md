@@ -49,8 +49,8 @@ Ask a question as the engineering team. In PowerShell use `curl.exe`; plain `cur
 for another command:
 
 ```powershell
-$key = ((Get-Content state\demo_keys.txt | Where-Object { $_ -like "engineering=*" }) -split "=",2)[1]
-'{"question": "What is the hotel limit when I travel to London?"}' | curl.exe -s -X POST http://localhost:8000/ask -H "X-API-Key: $key" -H "Content-Type: application/json" --data-binary "@-"
+$key = ((Get-Content state\demo_keys.txt | Where-Object { $_ -like "finance=*" }) -split "=",2)[1]
+'{"question": "What is the hotel cap in London?"}' | curl.exe -s -X POST http://localhost:8000/ask -H "X-API-Key: $key" -H "Content-Type: application/json" --data-binary "@-"
 ```
 
 On Linux or macOS:
@@ -122,9 +122,10 @@ Keys and the audit log live in the named volumes `ksa_state` and `ksa_logs`.
    read with `get_document_section(version=...)`.
 
 **Answers** are extractive by default: the best sentences of the relevant sections are quoted, each
-with a `[n]` marker and a `Sources:` list. No LLM is required. If you set `LLM_PROVIDER=anthropic`
-and `ANTHROPIC_API_KEY`, Claude composes the answer from the retrieved passages instead. An LLM
-answer without a valid citation is discarded and the extractive answer is used.
+with a `[n]` marker and a `Sources:` list. No LLM is required. Set `LLM_PROVIDER=gemini` and
+`GEMINI_API_KEY` (or `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`) to compose the answer from
+the retrieved passages instead. An LLM answer without a valid citation is discarded and the
+extractive answer is used.
 
 ---
 
@@ -279,29 +280,31 @@ curl -X POST http://localhost:8765/mcp \
 
 ## Documents and metadata format
 
-Documents live in `corpus/` (any subfolders; `*.md`). Each file needs YAML front matter and
-`##` sections. Numbered headings become section ids.
+Documents live in `ingested_files/sample_docs/` (recursive `*.md`). Each file needs YAML front matter
+and `##` sections. Numbered headings become section ids; other headings get slug ids (e.g. `Annual Leave`
+→ `annual-leave`).
+
+Assignment files may use `date` instead of `effective_date`, `team: all` for company-wide docs
+(mapped to `general`), and `status: current` or `status: superseded …` (mapped to `active` /
+`superseded`).
 
 ```markdown
 ---
-doc_id: GEN-005
 title: Travel and Expense Policy
-team: general            # general | hr | finance | engineering | it | sales
+doc_id: finance-expense-policy
+team: finance            # general | hr | finance | engineering | it | sales | all
+date: 2026-02-01
 version: "2.0"
-effective_date: 2026-03-01
-status: active           # active | superseded
+status: current          # current | superseded …
 ---
 
-## 1. Flights
-Book economy class for flights shorter than 6 hours. ...
-
-## 2. Hotels
-The nightly hotel limit is $200, ...
+## Accommodation
+Hotel stays are capped at 180 USD per night …
 ```
 
-The repository ships **40 synthetic document files** (39 distinct documents, because the travel policy
-has a superseded v1 and an active v2): 11 general files, 7 HR, 7 finance, 7 engineering, 5 IT and
-3 sales. `general` is visible to everyone; every other team sees `general` plus its own documents.
+The assignment ships **12 markdown files** in `ingested_files/sample_docs/` (HR, finance, and
+`all` / general documents). `general` is visible to everyone; every other team sees `general` plus
+its own documents.
 
 Teams are defined in `ska/config.py` (`TEAMS`) and `scripts/gen_keys.py`.
 
@@ -313,7 +316,7 @@ All settings are environment variables. Defaults work for local use.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `CORPUS_DIR` | `./corpus` | Documents to index |
+| `CORPUS_DIR` | `./ingested_files/sample_docs` | Documents to index |
 | `DATA_DIR` | `./data` | Cached index and embeddings |
 | `AUDIT_LOG_PATH` | `./logs/audit.jsonl` | Audit log |
 | `KSA_STATE_DIR` | `./state` | Folder holding `api_keys.json` |
@@ -323,8 +326,9 @@ All settings are environment variables. Defaults work for local use.
 | `EMBEDDING_BACKEND` | `fastembed` | `fastembed` or `hash` (offline fallback, weaker) |
 | `RERANK_BACKEND` | `cross_encoder` | `cross_encoder` or `lexical` (offline fallback) |
 | `RELEVANCE_THRESHOLD` | `-0.25` for the cross-encoder | Minimum reranker score for a section to count as relevant |
-| `LLM_PROVIDER` | `none` | `none` or `anthropic` |
-| `LLM_MODEL` | `claude-sonnet-4-5` | Model name when the LLM is enabled |
+| `LLM_PROVIDER` | `none` | `none`, `gemini`, or `anthropic` |
+| `LLM_MODEL` | `gemini-3.5-flash` or `claude-sonnet-4-5` | Model name when the LLM is enabled (default follows the provider) |
+| `GEMINI_API_KEY` | unset | Needed only if `LLM_PROVIDER=gemini`. Put it in `.env` (git-ignored), never in the image |
 | `ANTHROPIC_API_KEY` | unset | Needed only if `LLM_PROVIDER=anthropic` |
 | `FASTEMBED_CACHE_PATH` | library default | Where model files are stored |
 
@@ -344,6 +348,13 @@ changes accordingly.
 The tests cover ingestion, access control for every team (search, direct fetch and listing),
 the "restricted equals missing" guarantee, citations, the single rewrite, refusal, prompt-injection
 attempts, key handling, audit-log contents, the REST API and the MCP server over HTTP.
+
+Assignment scoring uses [`eval/assignment_dataset.yaml`](eval/assignment_dataset.yaml) and
+[`docs/ASSIGNMENT_TESTING.md`](docs/ASSIGNMENT_TESTING.md) — do **not** ingest the instructor answer key.
+Run `python scripts/run_assignment_eval.py` (full) or `pytest tests/test_assignment.py` (CI subset).
+
+`eval/dataset.yaml` still describes the legacy `corpus/` set; do not trust `eval/run_eval.py` until that
+dataset is replaced.
 
 ### Evaluation results
 
@@ -385,9 +396,10 @@ ska/                 application package
   api.py             FastAPI app (POST /ask)
   mcp_server.py      MCP server (stdio and streamable-http)
   audit.py           JSONL audit log with redaction
-  llm.py             optional Anthropic adapter
+  llm.py             optional Gemini or Anthropic adapter
   warmup.py          downloads models and builds the index (used in the Docker build)
-corpus/              the documents, one folder per team
+ingested_files/sample_docs/  assignment markdown corpus
+corpus/              legacy synthetic corpus (not used by default)
 eval/                dataset, evaluation runner and report
 tests/               pytest suite
 scripts/             gen_keys.py, ask_cli.py, calibrate_grader.py, export_graph.py, smoke_retrieval.py
@@ -402,16 +414,16 @@ Handy scripts: `scripts/ask_cli.py --team hr "question"` asks the agent directly
 
 ## Known limitations
 
-- **Synthetic corpus.** The 40 documents and all evaluation questions were written for this
-  project, so scores are optimistic compared with a real document set.
+- **Corpus.** The app indexes `ingested_files/sample_docs/` by default. The bundled `eval/report.md`
+  numbers refer to the legacy synthetic `corpus/` dataset unless you re-run eval on a new dataset.
 - **Threshold.** The relevance threshold sits in a narrow gap (-0.14 for the weakest relevant
   top hit vs -0.32 for the strongest irrelevant one on the dev set). Re-run
   `scripts/calibrate_grader.py` after changing documents or models.
 - **Query rewrite.** It works as designed (covered by unit tests), but in the evaluation it fired on
   39 questions and none were answered after the rewrite, so it adds little with this corpus.
 - **Extractive answers.** Without an LLM the answer is quoted text, not a rewritten summary.
-- **LLM path.** The Anthropic integration is tested with a stub only; it has not been run
-  against the live API.
+- **LLM path.** Query rewrite and the final answer can use Gemini or Claude. The agent tests
+  stub that call. A live Gemini key is read from the environment, not from the repository.
 - **Docker** has not been built on the development machine (see above).
 - **No rate limiting**, and keys are static per team (rotate by regenerating and restarting).
 - Teams, key files and documents are configured by files, not by an admin UI.

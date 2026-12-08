@@ -20,7 +20,9 @@ from ska.textutil import tokenize  # noqa: E402
 if __name__ == "__main__":
     items = yaml.safe_load(Path("eval/dataset.yaml").read_text(encoding="utf-8"))
     emb, rr = build_embedder("fastembed"), build_reranker("cross_encoder")
-    retriever = Retriever(build_or_load_index(Path("corpus"), Path(tempfile.mkdtemp()), emb), emb, rr)
+    from ska.config import DEFAULT_CORPUS_DIR
+
+    retriever = Retriever(build_or_load_index(DEFAULT_CORPUS_DIR, Path(tempfile.mkdtemp()), emb), emb, rr)
     rows = []
     for it in items:
         hit = retriever.search(Principal(it["team"], "cal"), it["question"], top_k=1)[0]

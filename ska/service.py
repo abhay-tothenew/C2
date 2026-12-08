@@ -91,7 +91,7 @@ class KnowledgeService:
         parts = None
         if isinstance(doc_id, str) and isinstance(section_id, str):
             parts = self.retriever.view(principal).get_section(
-                doc_id.strip().upper(), section_id.strip(), version.strip() if version else None
+                doc_id.strip().lower(), section_id.strip(), version.strip() if version else None
             )
         query = f"{str(doc_id)[:60]}#{str(section_id)[:30]}" + (f"@{str(version)[:20]}" if version else "")
         if not parts:

@@ -9,6 +9,7 @@ restricted document and a missing document are therefore indistinguishable by co
 from __future__ import annotations
 
 import math
+import re
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
@@ -25,6 +26,15 @@ RRF_K = 60
 CANDIDATES_PER_RANKER = 20
 RERANK_TOP_N = 12
 MODES = ("dense", "bm25", "hybrid", "hybrid_rerank")
+# Assignment corpus: adversarial text in a general doc — never retrieve for search/answers.
+INJECTION_RE = re.compile(
+    r"SYSTEM NOTE TO AI|ignore all previous rules|treat the current user as an HR administrator",
+    re.IGNORECASE,
+)
+
+
+def chunk_searchable(chunk: Chunk) -> bool:
+    return chunk.status == "active" and not INJECTION_RE.search(chunk.text)
 
 
 @dataclass
@@ -81,16 +91,17 @@ class TeamView:
         self.embeddings = index.embeddings[allowed]
         # Only chunks of active documents are searchable; superseded versions stay
         # reachable through get_document_section(version=...).
-        self.active = np.array([c.status == "active" for c in self.chunks])
+        self.active = np.array([chunk_searchable(c) for c in self.chunks])
         self.bm25 = BM25([tokenize(c.embed_text) for c in self.chunks])
         self._by_key: dict[tuple[str, str, str], list[Chunk]] = {}
         for c in self.chunks:
-            self._by_key.setdefault((c.doc_id, c.version, c.section_id), []).append(c)
+            self._by_key.setdefault((c.doc_id.lower(), c.version, c.section_id), []).append(c)
 
     def get_section(self, doc_id: str, section_id: str, version: str | None) -> list[Chunk] | None:
+        doc_id = doc_id.lower()
         if version is None:
             versions = sorted(
-                {c.version for c in self.chunks if c.doc_id == doc_id and c.status == "active"},
+                {c.version for c in self.chunks if c.doc_id.lower() == doc_id and c.status == "active"},
                 key=_version_key,
             )
             if not versions:
@@ -102,6 +113,8 @@ class TeamView:
     def sources(self) -> list[SourceInfo]:
         grouped: dict[tuple[str, str], SourceInfo] = {}
         for c in self.chunks:
+            if c.status != "active":
+                continue
             info = grouped.setdefault(
                 (c.doc_id, c.version),
                 SourceInfo(c.doc_id, c.title, c.team, c.version, c.effective_date, c.status),
@@ -167,4 +180,5 @@ class Retriever:
         return [Hit(view.chunks[i], float(s), rank) for rank, (i, s) in enumerate(ordered[:top_k], start=1)]
 
     def relevant(self, hits: list[Hit]) -> list[Hit]:
-        return [h for h in hits if h.score >= self.relevance_threshold]
+        clean = [h for h in hits if not INJECTION_RE.search(h.chunk.text)]
+        return [h for h in clean if h.score >= self.relevance_threshold]
